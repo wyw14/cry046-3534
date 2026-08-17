@@ -84,6 +84,7 @@ func SortSummariesByComputedAt(in []Summary) []Summary {
 // AnnualAccumulator tracks the per-year cumulative amount disbursed
 // against the project's annual budget. It is used to detect overruns.
 type AnnualAccumulator struct {
+	TenantID       string
 	ProjectID      string
 	Year           int
 	BudgetCents    int64
@@ -114,13 +115,15 @@ func (a AnnualAccumulator) ApplyAdjustment(adj Adjustment) AnnualAccumulator {
 // Adjustment is an immutable record of a manual change to an annual
 // total. The Reason is mandatory and is part of the audit trail.
 type Adjustment struct {
-	ID          string
-	ProjectID   string
-	Year        int
-	DeltaCents  int64 // can be negative
-	Reason      string
-	TriggeredBy string
-	CreatedAt   time.Time
+	ID             string
+	TenantID       string
+	ProjectID      string
+	Year           int
+	DeltaCents     int64 // can be negative
+	Reason         string
+	TriggeredBy    string
+	IdempotencyKey string
+	CreatedAt      time.Time
 }
 
 // Validate checks the invariants.

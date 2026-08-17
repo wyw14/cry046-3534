@@ -253,12 +253,13 @@ func computeInputDigest(entries []domain.SettlementEntry, rv domain.RuleVersion)
 
 // AdjustAnnualInput is the request body for ApplyAdjustment.
 type AdjustAnnualInput struct {
-	TenantID   string
-	ProjectID  string
-	Year       int
-	DeltaCents int64
-	Reason     string
-	ActorID    string
+	TenantID       string
+	ProjectID      string
+	Year           int
+	DeltaCents     int64
+	Reason         string
+	ActorID        string
+	IdempotencyKey string
 }
 
 func (a *SummaryApp) ApplyAdjustment(ctx context.Context, in AdjustAnnualInput) (domain.AnnualAccumulator, error) {
