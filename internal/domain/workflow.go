@@ -301,6 +301,18 @@ func (e Exception) IsOverdue(now time.Time) bool {
 	return now.After(e.DeadlineAt)
 }
 
+// IsReminderEligible reports whether the assignee still owns an exception
+// that may receive a periodic overdue reminder. Escalated work is routed to
+// another responsibility chain even when the historical assignee is kept.
+func (e Exception) IsReminderEligible() bool {
+	switch e.Status {
+	case ExceptionStatusPending, ExceptionStatusProcessing, ExceptionStatusReview:
+		return true
+	default:
+		return false
+	}
+}
+
 // SortedBySeverity returns the exceptions sorted by severity weight desc,
 // then by deadline asc, then by id.
 func SortedBySeverity(in []Exception) []Exception {

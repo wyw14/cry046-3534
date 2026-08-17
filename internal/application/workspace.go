@@ -93,6 +93,9 @@ func (a *WorkspaceApp) RemindOverdue(ctx context.Context, tenantID string, assig
 		}
 		now := a.clock.Now()
 		for _, ex := range all {
+			if !ex.IsReminderEligible() {
+				continue
+			}
 			if !ex.IsOverdue(now) {
 				continue
 			}
