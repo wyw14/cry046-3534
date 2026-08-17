@@ -98,6 +98,7 @@ func RequestResubmit(e Exception, authorID, note string, at time.Time) (Exceptio
 		return e, err
 	}
 	e.Status = ExceptionStatusPending
+	e.AssigneeID = authorID
 	e.UpdatedAt = at
 	e.Version++
 	e.Notes = append(e.Notes, ExceptionNote{
