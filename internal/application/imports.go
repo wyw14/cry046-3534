@@ -91,6 +91,7 @@ func (a *ImportsApp) ImportEntries(ctx context.Context, actorID string, in []Imp
 
 func (a *ImportsApp) toEntry(row ImportEntryInput) (domain.SettlementEntry, error) {
 	fp := domain.EntryDedupFingerprint(row.CycleID, row.BatchID, row.SourceID, row.PayerPartyID, row.PayeePartyID, row.Amount, row.OccurredAt)
+	row = normalizeImportRow(row)
 	e := domain.SettlementEntry{
 		ID:                domain.NewID(),
 		TenantID:          row.TenantID,
@@ -113,6 +114,26 @@ func (a *ImportsApp) toEntry(row ImportEntryInput) (domain.SettlementEntry, erro
 		return domain.SettlementEntry{}, err
 	}
 	return e, nil
+}
+
+func normalizeImportRow(row ImportEntryInput) ImportEntryInput {
+	originalSourceID := row.SourceID
+	row.TenantID = strings.TrimSpace(row.TenantID)
+	row.CycleID = strings.ToLower(strings.TrimSpace(row.CycleID))
+	row.BatchID = strings.ToLower(strings.TrimSpace(row.BatchID))
+	row.ProjectID = strings.ToLower(strings.TrimSpace(row.ProjectID))
+	row.SourceID = strings.ToUpper(strings.TrimSpace(row.SourceID))
+	row.PayeePartyID = strings.ToLower(strings.TrimSpace(row.PayeePartyID))
+	row.PayerPartyID = strings.ToLower(strings.TrimSpace(row.PayerPartyID))
+	row.Currency = strings.ToUpper(strings.TrimSpace(row.Currency))
+	row.OccurredAt = row.OccurredAt.UTC()
+	metadata := make(map[string]string, len(row.Metadata)+1)
+	for key, value := range row.Metadata {
+		metadata[key] = value
+	}
+	metadata["source_id_original"] = originalSourceID
+	row.Metadata = metadata
+	return row
 }
 
 // ListEntries queries entries.
