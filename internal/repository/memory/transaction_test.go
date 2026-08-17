@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/welfare/settlement-resolver/internal/application"
 	"github.com/welfare/settlement-resolver/internal/domain"
@@ -80,11 +81,7 @@ func TestUnit_TransactionRunsAllOrNothing(t *testing.T) {
 }
 
 // now returns a fixed time to satisfy the repo's non-zero time fields.
-func now() (t timeT) { return timeT{} }
-
-type timeT struct{}
-
-func (timeT) IsZero() bool { return true }
+func now() time.Time { return time.Date(2026, 8, 17, 0, 0, 0, 0, time.UTC) }
 
 // Silence unused import if time is not needed elsewhere.
 var _ = errors.New
