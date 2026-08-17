@@ -141,10 +141,8 @@ func (r *AnnualRepo) Get(ctx context.Context, tenantID, projectID string, year i
 	if a, ok := r.store.annuals[annualKey(tenantID, projectID, year)]; ok {
 		return a, nil
 	}
-	for _, acc := range r.store.annuals {
-		if acc.ProjectID == projectID && acc.Year == year {
-			return acc, nil
-		}
+	if a, ok := r.store.annuals[annualKey("", projectID, year)]; ok {
+		return a, nil
 	}
 	return domain.AnnualAccumulator{}, domain.NewErrf(domain.CodeNotFound, "annual accumulator for project %s year %d not found", projectID, year)
 }
@@ -155,24 +153,25 @@ func (r *AnnualRepo) ApplyAdjustment(ctx context.Context, adj domain.Adjustment)
 	}
 	r.store.mu.Lock()
 	defer r.store.mu.Unlock()
-	// Adjustment does not carry TenantID; look up by project+year across
-	// all tenants (the project id is unique per tenant in practice) and
-	// fall back to creating a new accumulator keyed on the empty tenant
-	// when none exists yet. The Get/ListAdjustments methods accept the
-	// tenant id and look it up directly so reads remain tenant-scoped.
-	for k, acc := range r.store.annuals {
-		if acc.ProjectID == adj.ProjectID && acc.Year == adj.Year {
-			acc = acc.ApplyAdjustment(adj)
-			r.store.annuals[k] = acc
-			return acc, nil
+	key := annualKey(adj.TenantID, adj.ProjectID, adj.Year)
+	acc := r.store.annuals[key]
+	if adj.IdempotencyKey != "" {
+		for _, existing := range acc.Adjustments {
+			if existing.IdempotencyKey == adj.IdempotencyKey {
+				return acc, nil
+			}
 		}
 	}
-	acc := domain.AnnualAccumulator{
-		ProjectID:   adj.ProjectID,
-		Year:        adj.Year,
-		Adjustments: nil,
-	}.ApplyAdjustment(adj)
-	r.store.annuals[annualKey("", adj.ProjectID, adj.Year)] = acc
+	if acc.ProjectID == "" {
+		acc = domain.AnnualAccumulator{
+			TenantID:    adj.TenantID,
+			ProjectID:   adj.ProjectID,
+			Year:        adj.Year,
+			Adjustments: nil,
+		}
+	}
+	acc = acc.ApplyAdjustment(adj)
+	r.store.annuals[key] = acc
 	return acc, nil
 }
 
@@ -181,13 +180,7 @@ func (r *AnnualRepo) ListAdjustments(ctx context.Context, tenantID, projectID st
 	defer r.store.mu.RUnlock()
 	a, ok := r.store.annuals[annualKey(tenantID, projectID, year)]
 	if !ok {
-		for _, acc := range r.store.annuals {
-			if acc.ProjectID == projectID && acc.Year == year {
-				a = acc
-				ok = true
-				break
-			}
-		}
+		a, ok = r.store.annuals[annualKey("", projectID, year)]
 	}
 	if !ok {
 		return nil, nil

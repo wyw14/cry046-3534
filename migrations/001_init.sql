@@ -185,24 +185,28 @@ CREATE TABLE IF NOT EXISTS recalculation_batches (
 );
 
 CREATE TABLE IF NOT EXISTS annual_accumulators (
+	 tenant_id TEXT NOT NULL,
     project_id TEXT NOT NULL,
     year INTEGER NOT NULL,
     budget_cents BIGINT NOT NULL DEFAULT 0,
     disbursed_cents BIGINT NOT NULL DEFAULT 0,
-    PRIMARY KEY (project_id, year)
+    PRIMARY KEY (tenant_id, project_id, year)
 );
 
 CREATE TABLE IF NOT EXISTS annual_adjustments (
     id TEXT PRIMARY KEY,
+	 tenant_id TEXT NOT NULL,
     project_id TEXT NOT NULL,
     year INTEGER NOT NULL,
     delta_cents BIGINT NOT NULL,
     reason TEXT NOT NULL,
     triggered_by TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+	 idempotency_key TEXT NOT NULL,
+	 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	 UNIQUE (tenant_id, idempotency_key)
 );
 
-CREATE INDEX IF NOT EXISTS idx_annual_adjustments_project_year ON annual_adjustments (project_id, year);
+CREATE INDEX IF NOT EXISTS idx_annual_adjustments_scope ON annual_adjustments (tenant_id, project_id, year);
 
 CREATE TABLE IF NOT EXISTS audit_entries (
     id TEXT PRIMARY KEY,

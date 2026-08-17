@@ -263,17 +263,22 @@ type AdjustAnnualInput struct {
 }
 
 func (a *SummaryApp) ApplyAdjustment(ctx context.Context, in AdjustAnnualInput) (domain.AnnualAccumulator, error) {
+	if strings.TrimSpace(in.TenantID) == "" {
+		return domain.AnnualAccumulator{}, domain.NewErr(domain.CodeInvalidArgument, "tenant id required").WithField("tenant_id")
+	}
 	if strings.TrimSpace(in.Reason) == "" {
 		return domain.AnnualAccumulator{}, domain.NewErr(domain.CodeInvalidArgument, "reason required").WithField("reason")
 	}
 	adj := domain.Adjustment{
-		ID:          domain.NewID(),
-		ProjectID:   in.ProjectID,
-		Year:        in.Year,
-		DeltaCents:  in.DeltaCents,
-		Reason:      in.Reason,
-		TriggeredBy: in.ActorID,
-		CreatedAt:   a.clock.Now(),
+		ID:             domain.NewID(),
+		TenantID:       in.TenantID,
+		ProjectID:      in.ProjectID,
+		Year:           in.Year,
+		DeltaCents:     in.DeltaCents,
+		Reason:         in.Reason,
+		TriggeredBy:    in.ActorID,
+		IdempotencyKey: strings.TrimSpace(in.IdempotencyKey),
+		CreatedAt:      a.clock.Now(),
 	}
 	if err := adj.Validate(); err != nil {
 		return domain.AnnualAccumulator{}, err
@@ -290,9 +295,10 @@ func (a *SummaryApp) ApplyAdjustment(ctx context.Context, in AdjustAnnualInput) 
 		EntityType: "annual_accumulator",
 		EntityID:   in.ProjectID,
 		Detail: map[string]string{
-			"year":          fmt.Sprintf("%d", in.Year),
-			"delta_cents":   fmt.Sprintf("%d", in.DeltaCents),
-			"adjustment_id": adj.ID,
+			"year":            fmt.Sprintf("%d", in.Year),
+			"delta_cents":     fmt.Sprintf("%d", in.DeltaCents),
+			"adjustment_id":   adj.ID,
+			"idempotency_key": adj.IdempotencyKey,
 		},
 		CreatedAt: a.clock.Now(),
 	})

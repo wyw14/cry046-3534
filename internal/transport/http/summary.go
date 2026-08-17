@@ -201,8 +201,9 @@ func mountSummary(r *gin.RouterGroup, deps Router) {
 			actorID = "anonymous"
 		}
 		var req struct {
-			DeltaCents int64  `json:"delta_cents"`
-			Reason     string `json:"reason" binding:"required"`
+			DeltaCents     int64  `json:"delta_cents"`
+			Reason         string `json:"reason" binding:"required"`
+			IdempotencyKey string `json:"idempotency_key"`
 		}
 		if !bindAndValidate(c, &req) {
 			return
@@ -210,7 +211,7 @@ func mountSummary(r *gin.RouterGroup, deps Router) {
 		year := parseIntDefault(c.Param("year"), 0)
 		acc, err := deps.Summary.ApplyAdjustment(c.Request.Context(), application.AdjustAnnualInput{
 			TenantID: c.GetString("tenant_id"), ProjectID: c.Param("projectId"),
-			Year: year, DeltaCents: req.DeltaCents, Reason: req.Reason, ActorID: actorID,
+			Year: year, DeltaCents: req.DeltaCents, Reason: req.Reason, ActorID: actorID, IdempotencyKey: req.IdempotencyKey,
 		})
 		if err != nil {
 			writeError(c, err)

@@ -801,22 +801,17 @@ func recalcFilterColumn(k string) (string, bool) {
 type AnnualRepo struct{ pool *pgxpool.Pool }
 
 func (r *AnnualRepo) Get(ctx context.Context, tenantID, projectID string, year int) (domain.AnnualAccumulator, error) {
-	const q = `SELECT a.project_id, a.year, a.budget_cents, a.disbursed_cents, COALESCE(
-		(SELECT json_agg(adj ORDER BY adj.created_at) FROM (
-			SELECT id, project_id, year, delta_cents, reason, triggered_by, created_at
-			FROM annual_adjustments WHERE project_id=$1 AND year=$2 ORDER BY created_at ASC
-		) adj), '[]'::json)
-		FROM annual_accumulators a
-		WHERE a.project_id=$1 AND a.year=$2`
-	row := r.pool.QueryRow(ctx, q, projectID, year)
+	const q = `SELECT tenant_id, project_id, year, budget_cents, disbursed_cents
+		FROM annual_accumulators WHERE tenant_id=$1 AND project_id=$2 AND year=$3`
+	row := r.pool.QueryRow(ctx, q, tenantID, projectID, year)
 	var acc domain.AnnualAccumulator
-	var adjustmentsJSON []byte
-	err := row.Scan(&acc.ProjectID, &acc.Year, &acc.BudgetCents, &acc.DisbursedCents, &adjustmentsJSON)
+	err := row.Scan(&acc.TenantID, &acc.ProjectID, &acc.Year, &acc.BudgetCents, &acc.DisbursedCents)
 	if err != nil {
 		return domain.AnnualAccumulator{}, translateError(err)
 	}
-	if adjustmentsJSON != nil {
-		_ = json.Unmarshal(adjustmentsJSON, &acc.Adjustments)
+	acc.Adjustments, err = r.ListAdjustments(ctx, tenantID, projectID, year)
+	if err != nil {
+		return domain.AnnualAccumulator{}, err
 	}
 	return acc, nil
 }
@@ -830,30 +825,34 @@ func (r *AnnualRepo) ApplyAdjustment(ctx context.Context, adj domain.Adjustment)
 		return domain.AnnualAccumulator{}, translateError(err)
 	}
 	defer tx.Rollback(ctx)
-	const upsert = `INSERT INTO annual_accumulators (project_id, year, budget_cents, disbursed_cents)
-		VALUES ($1, $2, 0, 0) ON CONFLICT (project_id, year) DO NOTHING`
-	if _, err := tx.Exec(ctx, upsert, adj.ProjectID, adj.Year); err != nil {
+	const upsert = `INSERT INTO annual_accumulators (tenant_id, project_id, year, budget_cents, disbursed_cents)
+		VALUES ($1, $2, $3, 0, 0) ON CONFLICT (tenant_id, project_id, year) DO NOTHING`
+	if _, err := tx.Exec(ctx, upsert, adj.TenantID, adj.ProjectID, adj.Year); err != nil {
 		return domain.AnnualAccumulator{}, translateError(err)
 	}
-	const insAdj = `INSERT INTO annual_adjustments (id, project_id, year, delta_cents, reason, triggered_by, created_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)`
-	if _, err := tx.Exec(ctx, insAdj, adj.ID, adj.ProjectID, adj.Year, adj.DeltaCents, adj.Reason, adj.TriggeredBy, adj.CreatedAt); err != nil {
+	const insAdj = `INSERT INTO annual_adjustments (id, tenant_id, project_id, year, delta_cents, reason, triggered_by, idempotency_key, created_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (tenant_id, idempotency_key) DO NOTHING`
+	tag, err := tx.Exec(ctx, insAdj, adj.ID, adj.TenantID, adj.ProjectID, adj.Year, adj.DeltaCents, adj.Reason, adj.TriggeredBy, adj.IdempotencyKey, adj.CreatedAt)
+	if err != nil {
 		return domain.AnnualAccumulator{}, translateError(err)
 	}
-	const bump = `UPDATE annual_accumulators SET disbursed_cents = disbursed_cents + $1 WHERE project_id=$2 AND year=$3`
-	if _, err := tx.Exec(ctx, bump, adj.DeltaCents, adj.ProjectID, adj.Year); err != nil {
-		return domain.AnnualAccumulator{}, translateError(err)
+	if tag.RowsAffected() > 0 {
+		const bump = `UPDATE annual_accumulators SET disbursed_cents = disbursed_cents + $1
+			WHERE tenant_id=$2 AND project_id=$3 AND year=$4`
+		if _, err := tx.Exec(ctx, bump, adj.DeltaCents, adj.TenantID, adj.ProjectID, adj.Year); err != nil {
+			return domain.AnnualAccumulator{}, translateError(err)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.AnnualAccumulator{}, translateError(err)
 	}
-	return r.Get(ctx, "", adj.ProjectID, adj.Year)
+	return r.Get(ctx, adj.TenantID, adj.ProjectID, adj.Year)
 }
 
 func (r *AnnualRepo) ListAdjustments(ctx context.Context, tenantID, projectID string, year int) ([]domain.Adjustment, error) {
-	const q = `SELECT id, project_id, year, delta_cents, reason, triggered_by, created_at
-		FROM annual_adjustments WHERE project_id=$1 AND year=$2 ORDER BY created_at ASC`
-	rows, err := r.pool.Query(ctx, q, projectID, year)
+	const q = `SELECT id, tenant_id, project_id, year, delta_cents, reason, triggered_by, idempotency_key, created_at
+		FROM annual_adjustments WHERE tenant_id=$1 AND project_id=$2 AND year=$3 ORDER BY created_at ASC, id ASC`
+	rows, err := r.pool.Query(ctx, q, tenantID, projectID, year)
 	if err != nil {
 		return nil, translateError(err)
 	}
@@ -861,7 +860,7 @@ func (r *AnnualRepo) ListAdjustments(ctx context.Context, tenantID, projectID st
 	out := make([]domain.Adjustment, 0)
 	for rows.Next() {
 		var a domain.Adjustment
-		if err := rows.Scan(&a.ID, &a.ProjectID, &a.Year, &a.DeltaCents, &a.Reason, &a.TriggeredBy, &a.CreatedAt); err != nil {
+		if err := rows.Scan(&a.ID, &a.TenantID, &a.ProjectID, &a.Year, &a.DeltaCents, &a.Reason, &a.TriggeredBy, &a.IdempotencyKey, &a.CreatedAt); err != nil {
 			return nil, translateError(err)
 		}
 		out = append(out, a)
