@@ -22,6 +22,42 @@ func EntryDedupFingerprint(cycleID, batchID, sourceID, payerPartyID, payeePartyI
 	return hex.EncodeToString(h[:])
 }
 
+// CanonicalEntryIdentifier normalizes internal identifiers accepted from
+// import files. Internal IDs are case-insensitive in import adapters.
+func CanonicalEntryIdentifier(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}
+
+// CanonicalEntrySourceID normalizes an external source reference while the
+// original representation remains available in the entry metadata.
+func CanonicalEntrySourceID(value string) string {
+	return strings.ToUpper(strings.TrimSpace(value))
+}
+
+// CanonicalEntryCurrency returns the ISO-style representation used by the
+// settlement domain.
+func CanonicalEntryCurrency(value string) string {
+	return strings.ToUpper(strings.TrimSpace(value))
+}
+
+// ScopedEntryDedupFingerprint builds the canonical, tenant-scoped business
+// identity used by all import adapters and repositories.
+func ScopedEntryDedupFingerprint(tenantID, cycleID, batchID, sourceID, payerPartyID, payeePartyID, currency string, amount int64, occurredAt time.Time) string {
+	tuple := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%d|%d",
+		CanonicalEntryIdentifier(tenantID),
+		CanonicalEntryIdentifier(cycleID),
+		CanonicalEntryIdentifier(batchID),
+		CanonicalEntrySourceID(sourceID),
+		CanonicalEntryIdentifier(payerPartyID),
+		CanonicalEntryIdentifier(payeePartyID),
+		CanonicalEntryCurrency(currency),
+		amount,
+		occurredAt.UTC().UnixNano(),
+	)
+	h := sha256.Sum256([]byte(tuple))
+	return hex.EncodeToString(h[:])
+}
+
 // EntryIsDuplicate reports whether two entries are duplicates by
 // comparing their fingerprints.
 func EntryIsDuplicate(a, b SettlementEntry) bool {

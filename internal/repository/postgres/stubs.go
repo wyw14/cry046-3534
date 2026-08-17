@@ -196,7 +196,7 @@ func (r *EntryRepo) UpsertBatch(ctx context.Context, entries []domain.Settlement
 			source, payee_party_id, payer_party_id, amount_cents, currency, occurred_at,
 			source_fingerprint, metadata, created_at, updated_at)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-			ON CONFLICT (source_fingerprint) DO UPDATE SET
+			ON CONFLICT (tenant_id, source_fingerprint) DO UPDATE SET
 				amount_cents=EXCLUDED.amount_cents,
 				currency=EXCLUDED.currency,
 				occurred_at=EXCLUDED.occurred_at,

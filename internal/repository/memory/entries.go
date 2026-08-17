@@ -24,11 +24,9 @@ func (r *EntryRepo) UpsertBatch(ctx context.Context, entries []domain.Settlement
 		if err := e.Validate(); err != nil {
 			return s, err
 		}
-		if id, ok := r.store.entryByFP[e.SourceFingerprint]; ok {
+		storageKey := e.TenantID + "\x00" + e.SourceFingerprint
+		if id, ok := r.store.entryByFP[storageKey]; ok {
 			existing := r.store.entries[id]
-			if existing.TenantID != e.TenantID {
-				return s, domain.NewErrf(domain.CodeConflict, "fingerprint collision across tenants").WithField("source_fingerprint")
-			}
 			e.ID = existing.ID
 			e.CreatedAt = existing.CreatedAt
 			r.store.entries[id] = e
@@ -36,7 +34,7 @@ func (r *EntryRepo) UpsertBatch(ctx context.Context, entries []domain.Settlement
 			continue
 		}
 		r.store.entries[e.ID] = e
-		r.store.entryByFP[e.SourceFingerprint] = e.ID
+		r.store.entryByFP[storageKey] = e.ID
 		s.Created++
 	}
 	return s, nil

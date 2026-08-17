@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS settlement_entries (
     metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (source_fingerprint)
+    UNIQUE (tenant_id, source_fingerprint)
 );
 
 CREATE INDEX IF NOT EXISTS idx_entries_cycle_id ON settlement_entries (cycle_id);

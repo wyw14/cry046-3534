@@ -54,6 +54,7 @@ func (a *ImportsApp) ImportEntries(ctx context.Context, actorID string, in []Imp
 	}
 	entries := make([]domain.SettlementEntry, 0, len(in))
 	seen := make(map[string]struct{}, len(in))
+	skipped := 0
 	for i, row := range in {
 		if row.TenantID != tenantID {
 			return UpsertSummary{}, nil, domain.NewErrf(domain.CodeInvalidArgument, "row %d has mismatched tenant id", i).WithField("tenant_id")
@@ -63,7 +64,8 @@ func (a *ImportsApp) ImportEntries(ctx context.Context, actorID string, in []Imp
 			return UpsertSummary{}, nil, err
 		}
 		if _, ok := seen[entry.SourceFingerprint]; ok {
-			continue // intra-batch duplicate
+			skipped++
+			continue
 		}
 		seen[entry.SourceFingerprint] = struct{}{}
 		entries = append(entries, entry)
@@ -72,6 +74,7 @@ func (a *ImportsApp) ImportEntries(ctx context.Context, actorID string, in []Imp
 	if err != nil {
 		return UpsertSummary{}, nil, err
 	}
+	summary.Skipped += skipped
 	_, _ = a.audit.Append(ctx, domain.AuditEntry{
 		ID:         domain.NewID(),
 		TenantID:   tenantID,
@@ -90,8 +93,8 @@ func (a *ImportsApp) ImportEntries(ctx context.Context, actorID string, in []Imp
 }
 
 func (a *ImportsApp) toEntry(row ImportEntryInput) (domain.SettlementEntry, error) {
-	fp := domain.EntryDedupFingerprint(row.CycleID, row.BatchID, row.SourceID, row.PayerPartyID, row.PayeePartyID, row.Amount, row.OccurredAt)
 	row = normalizeImportRow(row)
+	fp := domain.ScopedEntryDedupFingerprint(row.TenantID, row.CycleID, row.BatchID, row.SourceID, row.PayerPartyID, row.PayeePartyID, row.Currency, row.Amount, row.OccurredAt)
 	e := domain.SettlementEntry{
 		ID:                domain.NewID(),
 		TenantID:          row.TenantID,
@@ -119,13 +122,13 @@ func (a *ImportsApp) toEntry(row ImportEntryInput) (domain.SettlementEntry, erro
 func normalizeImportRow(row ImportEntryInput) ImportEntryInput {
 	originalSourceID := row.SourceID
 	row.TenantID = strings.TrimSpace(row.TenantID)
-	row.CycleID = strings.ToLower(strings.TrimSpace(row.CycleID))
-	row.BatchID = strings.ToLower(strings.TrimSpace(row.BatchID))
-	row.ProjectID = strings.ToLower(strings.TrimSpace(row.ProjectID))
-	row.SourceID = strings.ToUpper(strings.TrimSpace(row.SourceID))
-	row.PayeePartyID = strings.ToLower(strings.TrimSpace(row.PayeePartyID))
-	row.PayerPartyID = strings.ToLower(strings.TrimSpace(row.PayerPartyID))
-	row.Currency = strings.ToUpper(strings.TrimSpace(row.Currency))
+	row.CycleID = domain.CanonicalEntryIdentifier(row.CycleID)
+	row.BatchID = domain.CanonicalEntryIdentifier(row.BatchID)
+	row.ProjectID = domain.CanonicalEntryIdentifier(row.ProjectID)
+	row.SourceID = domain.CanonicalEntrySourceID(row.SourceID)
+	row.PayeePartyID = domain.CanonicalEntryIdentifier(row.PayeePartyID)
+	row.PayerPartyID = domain.CanonicalEntryIdentifier(row.PayerPartyID)
+	row.Currency = domain.CanonicalEntryCurrency(row.Currency)
 	row.OccurredAt = row.OccurredAt.UTC()
 	metadata := make(map[string]string, len(row.Metadata)+1)
 	for key, value := range row.Metadata {
