@@ -176,6 +176,12 @@ func (s ExceptionStatus) IsTerminal() bool {
 	return s == ExceptionStatusClosed
 }
 
+// BlocksSummaryApproval reports whether an entry with this exception status
+// must remain outside the approved settlement amount.
+func (s ExceptionStatus) BlocksSummaryApproval() bool {
+	return s != ExceptionStatusResolved && s != ExceptionStatusClosed
+}
+
 // AssertCanTransition returns a domain error if the transition is not allowed.
 func (s ExceptionStatus) AssertCanTransition(to ExceptionStatus) error {
 	if !s.CanTransition(to) {

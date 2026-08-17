@@ -57,6 +57,9 @@ func (s Summary) Validate() error {
 	if s.TotalAmountCents < s.ApprovedAmountCents {
 		return NewErrf(CodeFailedPrecondition, "approved %d exceeds total %d", s.ApprovedAmountCents, s.TotalAmountCents)
 	}
+	if s.ApprovedAmountCents < 0 || s.PendingAmountCents < 0 {
+		return NewErr(CodeFailedPrecondition, "summary amounts must not be negative")
+	}
 	return nil
 }
 

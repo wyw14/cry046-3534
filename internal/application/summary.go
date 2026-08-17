@@ -104,7 +104,7 @@ func (a *SummaryApp) Recalculate(ctx context.Context, in RecalcInput) (RecalcRes
 		return RecalcResult{}, err
 	}
 	prev, _ := a.summaries.GetLatest(ctx, in.TenantID, in.CycleID)
-	inputDigest := computeInputDigest(entries, rv)
+	inputDigest := computeInputDigest(entries, excs, rv)
 	rbatch := domain.RecalculationBatch{
 		ID:              domain.NewID(),
 		TenantID:        in.TenantID,
@@ -132,15 +132,17 @@ func (a *SummaryApp) Recalculate(ctx context.Context, in RecalcInput) (RecalcRes
 	}
 	statusCounts := make(map[domain.ExceptionStatus]int, 8)
 	severityCounts := make(map[domain.Severity]int, 4)
+	for _, ex := range excs {
+		statusCounts[ex.Status]++
+		severityCounts[ex.Severity]++
+	}
 	var totalAmount, approvedAmount, pendingAmount int64
 	for _, e := range entries {
 		totalAmount += e.Amount
 		exs := byEntry[e.ID]
 		unresolved := false
 		for _, ex := range exs {
-			statusCounts[ex.Status]++
-			severityCounts[ex.Severity]++
-			if ex.Status == domain.ExceptionStatusPending {
+			if ex.Status.BlocksSummaryApproval() {
 				unresolved = true
 			}
 		}
@@ -170,8 +172,8 @@ func (a *SummaryApp) Recalculate(ctx context.Context, in RecalcInput) (RecalcRes
 			PreviousApprovedCents: prev.ApprovedAmountCents,
 			DeltaApprovedCents:    delta,
 			TriggerReason:         in.TriggerReason,
-			TriggerExceptionID:    "",
-			TriggerEntryID:        "",
+			TriggerExceptionID:    in.TriggerExceptionID,
+			TriggerEntryID:        in.TriggerEntryID,
 			TriggerRuleCode:       rv.Code,
 		},
 		Version: prev.Version + 1,
@@ -199,11 +201,14 @@ func (a *SummaryApp) Recalculate(ctx context.Context, in RecalcInput) (RecalcRes
 		EntityType: "settlement_cycle",
 		EntityID:   in.CycleID,
 		Detail: map[string]string{
-			"summary_id":     summary.ID,
-			"approved_cents": fmt.Sprintf("%d", approvedAmount),
-			"pending_cents":  fmt.Sprintf("%d", pendingAmount),
-			"delta_cents":    fmt.Sprintf("%d", delta),
-			"recalc_id":      rbatch.ID,
+			"summary_id":           summary.ID,
+			"approved_cents":       fmt.Sprintf("%d", approvedAmount),
+			"pending_cents":        fmt.Sprintf("%d", pendingAmount),
+			"delta_cents":          fmt.Sprintf("%d", delta),
+			"recalc_id":            rbatch.ID,
+			"input_digest":         inputDigest,
+			"trigger_exception_id": in.TriggerExceptionID,
+			"trigger_entry_id":     in.TriggerEntryID,
 		},
 		CreatedAt: a.clock.Now(),
 	})
@@ -238,13 +243,20 @@ func (a *SummaryApp) ListRecalcs(ctx context.Context, q ListQuery) ([]domain.Rec
 	return a.recalcs.List(ctx, q)
 }
 
-func computeInputDigest(entries []domain.SettlementEntry, rv domain.RuleVersion) string {
+func computeInputDigest(entries []domain.SettlementEntry, exceptions []domain.Exception, rv domain.RuleVersion) string {
 	h := sha256.New()
 	sorted := make([]domain.SettlementEntry, len(entries))
 	copy(sorted, entries)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID < sorted[j].ID })
 	for _, e := range sorted {
 		fmt.Fprintf(h, "%s|%s|%s|%s|%d|%d\n", e.ID, e.SourceFingerprint, e.PayerPartyID, e.PayeePartyID, e.Amount, e.OccurredAt.UnixNano())
+	}
+	sortedExceptions := make([]domain.Exception, len(exceptions))
+	copy(sortedExceptions, exceptions)
+	sort.Slice(sortedExceptions, func(i, j int) bool { return sortedExceptions[i].ID < sortedExceptions[j].ID })
+	for _, ex := range sortedExceptions {
+		fmt.Fprintf(h, "exception|%s|%s|%s|%s|%s|%d\n",
+			ex.ID, ex.EntryID, ex.RuleCode, ex.Status, ex.Severity, ex.Version)
 	}
 	rules := rv.SortedRules()
 	for _, r := range rules {

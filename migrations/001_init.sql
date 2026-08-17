@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS summaries (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_summaries_cycle_version ON summaries (cycle_id, version DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_summaries_tenant_cycle_version ON summaries (tenant_id, cycle_id, version);
 
 CREATE TABLE IF NOT EXISTS recalculation_batches (
     id TEXT PRIMARY KEY,

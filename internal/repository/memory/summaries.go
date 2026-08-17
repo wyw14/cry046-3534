@@ -30,7 +30,7 @@ func (r *SummaryRepo) GetLatest(ctx context.Context, tenantID, cycleID string) (
 	if !found {
 		return domain.Summary{}, domain.NewErrf(domain.CodeNotFound, "no summary for cycle %s", cycleID)
 	}
-	return latest, nil
+	return cloneSummary(latest), nil
 }
 
 func (r *SummaryRepo) Save(ctx context.Context, s domain.Summary) (domain.Summary, error) {
@@ -39,8 +39,9 @@ func (r *SummaryRepo) Save(ctx context.Context, s domain.Summary) (domain.Summar
 	}
 	r.store.mu.Lock()
 	defer r.store.mu.Unlock()
-	r.store.summaries = append(r.store.summaries, s)
-	return s, nil
+	stored := cloneSummary(s)
+	r.store.summaries = append(r.store.summaries, stored)
+	return cloneSummary(stored), nil
 }
 
 func (r *SummaryRepo) List(ctx context.Context, tenantID, cycleID string, limit int) ([]domain.Summary, error) {
@@ -51,13 +52,27 @@ func (r *SummaryRepo) List(ctx context.Context, tenantID, cycleID string, limit 
 		if s.TenantID != tenantID || s.CycleID != cycleID {
 			continue
 		}
-		out = append(out, s)
+		out = append(out, cloneSummary(s))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Version > out[j].Version })
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
 	return out, nil
+}
+
+func cloneSummary(s domain.Summary) domain.Summary {
+	statusCounts := make(map[domain.ExceptionStatus]int, len(s.ExceptionCountByStatus))
+	for status, count := range s.ExceptionCountByStatus {
+		statusCounts[status] = count
+	}
+	severityCounts := make(map[domain.Severity]int, len(s.ExceptionCountBySeverity))
+	for severity, count := range s.ExceptionCountBySeverity {
+		severityCounts[severity] = count
+	}
+	s.ExceptionCountByStatus = statusCounts
+	s.ExceptionCountBySeverity = severityCounts
+	return s
 }
 
 // RecalcRepo is the in-memory recalculation batch repo.

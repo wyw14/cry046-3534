@@ -110,9 +110,11 @@ func mountSummary(r *gin.RouterGroup, deps Router) {
 			actorID = "anonymous"
 		}
 		var req struct {
-			CycleID       string `json:"cycle_id" binding:"required"`
-			RuleVersionID string `json:"rule_version_id" binding:"required"`
-			TriggerReason string `json:"trigger_reason" binding:"required"`
+			CycleID            string `json:"cycle_id" binding:"required"`
+			RuleVersionID      string `json:"rule_version_id" binding:"required"`
+			TriggerReason      string `json:"trigger_reason" binding:"required"`
+			TriggerExceptionID string `json:"trigger_exception_id"`
+			TriggerEntryID     string `json:"trigger_entry_id"`
 		}
 		if !bindAndValidate(c, &req) {
 			return
@@ -120,6 +122,7 @@ func mountSummary(r *gin.RouterGroup, deps Router) {
 		res, err := deps.Summary.Recalculate(c.Request.Context(), application.RecalcInput{
 			TenantID: c.GetString("tenant_id"), CycleID: req.CycleID, RuleVersionID: req.RuleVersionID,
 			ActorID: actorID, TriggerReason: req.TriggerReason,
+			TriggerExceptionID: req.TriggerExceptionID, TriggerEntryID: req.TriggerEntryID,
 		})
 		if err != nil {
 			writeError(c, err)
