@@ -106,6 +106,9 @@ type ResubmitInput struct {
 }
 
 func (a *ExceptionsApp) Resubmit(ctx context.Context, in ResubmitInput) (domain.Exception, error) {
+	if strings.TrimSpace(in.AuthorID) == "" {
+		return domain.Exception{}, domain.NewErr(domain.CodeInvalidArgument, "author required").WithField("author_id")
+	}
 	ex, err := a.repo.Get(ctx, in.TenantID, in.ExceptionID)
 	if err != nil {
 		return domain.Exception{}, err
@@ -131,6 +134,9 @@ type ReviewInput struct {
 }
 
 func (a *ExceptionsApp) SubmitForReview(ctx context.Context, in ReviewInput) (domain.Exception, error) {
+	if strings.TrimSpace(in.AuthorID) == "" {
+		return domain.Exception{}, domain.NewErr(domain.CodeInvalidArgument, "author required").WithField("author_id")
+	}
 	ex, err := a.repo.Get(ctx, in.TenantID, in.ExceptionID)
 	if err != nil {
 		return domain.Exception{}, err
@@ -282,11 +288,16 @@ type AttachInput struct {
 }
 
 func (a *ExceptionsApp) AttachEvidence(ctx context.Context, in AttachInput) (domain.Exception, error) {
+	if strings.TrimSpace(in.AuthorID) == "" {
+		return domain.Exception{}, domain.NewErr(domain.CodeInvalidArgument, "author required").WithField("author_id")
+	}
 	ex, err := a.repo.Get(ctx, in.TenantID, in.ExceptionID)
 	if err != nil {
 		return domain.Exception{}, err
 	}
-	updated, err := domain.AttachEvidence(ex, in.Attachment, a.clock.Now())
+	attachment := in.Attachment
+	attachment.UploadedBy = in.AuthorID
+	updated, err := domain.AttachEvidence(ex, attachment, a.clock.Now())
 	if err != nil {
 		return domain.Exception{}, err
 	}
@@ -294,7 +305,7 @@ func (a *ExceptionsApp) AttachEvidence(ctx context.Context, in AttachInput) (dom
 	if err != nil {
 		return domain.Exception{}, err
 	}
-	a.appendAudit(ctx, out, domain.AuditActionAttach, in.AuthorID, "sha:"+in.Attachment.SHA256)
+	a.appendAudit(ctx, out, domain.AuditActionAttach, in.AuthorID, "sha:"+attachment.SHA256)
 	return out, nil
 }
 

@@ -127,8 +127,9 @@ func (r *ExceptionRepo) Create(ctx context.Context, e domain.Exception) (domain.
 	if _, ok := r.store.exceptions[e.ID]; ok {
 		return domain.Exception{}, domain.NewErrf(domain.CodeAlreadyExists, "exception %s already exists", e.ID)
 	}
-	r.store.exceptions[e.ID] = e
-	return e, nil
+	stored := cloneException(e)
+	r.store.exceptions[e.ID] = stored
+	return cloneException(stored), nil
 }
 
 func (r *ExceptionRepo) Get(ctx context.Context, tenantID, id string) (domain.Exception, error) {
@@ -138,7 +139,7 @@ func (r *ExceptionRepo) Get(ctx context.Context, tenantID, id string) (domain.Ex
 	if !ok || e.TenantID != tenantID {
 		return domain.Exception{}, domain.NewErrf(domain.CodeNotFound, "exception %s not found", id)
 	}
-	return e, nil
+	return cloneException(e), nil
 }
 
 func (r *ExceptionRepo) Update(ctx context.Context, e domain.Exception) (domain.Exception, error) {
@@ -154,8 +155,22 @@ func (r *ExceptionRepo) Update(ctx context.Context, e domain.Exception) (domain.
 	if e.Version != existing.Version+1 {
 		return domain.Exception{}, domain.NewErrf(domain.CodeAborted, "stale exception %s (expected %d, got %d)", e.ID, existing.Version+1, e.Version).WithField("version")
 	}
-	r.store.exceptions[e.ID] = e
-	return e, nil
+	stored := cloneException(e)
+	r.store.exceptions[e.ID] = stored
+	return cloneException(stored), nil
+}
+
+func cloneException(e domain.Exception) domain.Exception {
+	e.Notes = append([]domain.ExceptionNote(nil), e.Notes...)
+	e.Attachments = append([]domain.Attachment(nil), e.Attachments...)
+	if e.Snapshot.InputFields != nil {
+		fields := make(map[string]string, len(e.Snapshot.InputFields))
+		for key, value := range e.Snapshot.InputFields {
+			fields[key] = value
+		}
+		e.Snapshot.InputFields = fields
+	}
+	return e
 }
 
 func (r *ExceptionRepo) List(ctx context.Context, q application.ExceptionListQuery) ([]domain.Exception, application.PageResult, error) {

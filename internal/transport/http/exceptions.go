@@ -183,7 +183,9 @@ func mountExceptions(r *gin.RouterGroup, deps Router) {
 		var req struct {
 			Note string `json:"note,omitempty"`
 		}
-		_ = bindAndValidate(c, &req)
+		if !bindAndValidate(c, &req) {
+			return
+		}
 		e, err := deps.Exceptions.Claim(c.Request.Context(), application.ClaimInput{
 			TenantID: c.GetString("tenant_id"), ExceptionID: c.Param("id"),
 			AssigneeID: a.UserID, Note: req.Note,
@@ -223,7 +225,9 @@ func mountExceptions(r *gin.RouterGroup, deps Router) {
 		var req struct {
 			Note string `json:"note,omitempty"`
 		}
-		_ = bindAndValidate(c, &req)
+		if !bindAndValidate(c, &req) {
+			return
+		}
 		e, err := deps.Exceptions.SubmitForReview(c.Request.Context(), application.ReviewInput{
 			TenantID: c.GetString("tenant_id"), ExceptionID: c.Param("id"),
 			AuthorID: a.UserID, Note: req.Note,
@@ -242,7 +246,9 @@ func mountExceptions(r *gin.RouterGroup, deps Router) {
 		var req struct {
 			Note string `json:"note,omitempty"`
 		}
-		_ = bindAndValidate(c, &req)
+		if !bindAndValidate(c, &req) {
+			return
+		}
 		e, err := deps.Exceptions.Resolve(c.Request.Context(), application.ResolveInput{
 			TenantID: c.GetString("tenant_id"), ExceptionID: c.Param("id"),
 			ReviewerID: a.UserID, Note: req.Note,
@@ -261,7 +267,9 @@ func mountExceptions(r *gin.RouterGroup, deps Router) {
 		var req struct {
 			Note string `json:"note,omitempty"`
 		}
-		_ = bindAndValidate(c, &req)
+		if !bindAndValidate(c, &req) {
+			return
+		}
 		e, err := deps.Exceptions.Close(c.Request.Context(), application.CloseInput{
 			TenantID: c.GetString("tenant_id"), ExceptionID: c.Param("id"),
 			AuthorID: a.UserID, Note: req.Note,

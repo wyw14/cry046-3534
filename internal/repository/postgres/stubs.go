@@ -395,7 +395,50 @@ func (r *ExceptionRepo) Get(ctx context.Context, tenantID, id string) (domain.Ex
 	if snapJSON != nil {
 		_ = json.Unmarshal(snapJSON, &e.Snapshot)
 	}
+	if err := r.loadRelations(ctx, &e); err != nil {
+		return domain.Exception{}, err
+	}
 	return e, nil
+}
+
+func (r *ExceptionRepo) loadRelations(ctx context.Context, e *domain.Exception) error {
+	noteRows, err := r.pool.Query(ctx, `SELECT id, author_id, body, kind, created_at
+		FROM exception_notes WHERE exception_id=$1 ORDER BY created_at, id`, e.ID)
+	if err != nil {
+		return translateError(err)
+	}
+	defer noteRows.Close()
+	for noteRows.Next() {
+		var note domain.ExceptionNote
+		if err := noteRows.Scan(&note.ID, &note.AuthorID, &note.Body, &note.Kind, &note.CreatedAt); err != nil {
+			return translateError(err)
+		}
+		e.Notes = append(e.Notes, note)
+	}
+	if err := noteRows.Err(); err != nil {
+		return translateError(err)
+	}
+
+	attachmentRows, err := r.pool.Query(ctx, `SELECT id, original_name, content_type, size, sha256,
+		stored_path, uploaded_by, created_at FROM exception_attachments
+		WHERE exception_id=$1 ORDER BY created_at, id`, e.ID)
+	if err != nil {
+		return translateError(err)
+	}
+	defer attachmentRows.Close()
+	for attachmentRows.Next() {
+		var attachment domain.Attachment
+		if err := attachmentRows.Scan(&attachment.ID, &attachment.OriginalName, &attachment.ContentType,
+			&attachment.Size, &attachment.SHA256, &attachment.StoredPath, &attachment.UploadedBy,
+			&attachment.CreatedAt); err != nil {
+			return translateError(err)
+		}
+		e.Attachments = append(e.Attachments, attachment)
+	}
+	if err := attachmentRows.Err(); err != nil {
+		return translateError(err)
+	}
+	return nil
 }
 
 func (r *ExceptionRepo) Update(ctx context.Context, e domain.Exception) (domain.Exception, error) {
@@ -409,7 +452,12 @@ func (r *ExceptionRepo) Update(ctx context.Context, e domain.Exception) (domain.
 	const q = `UPDATE exceptions SET status=$1, assignee_id=$2, deadline_at=$3, resolved_at=$4,
 		closed_at=$5, snapshot=$6, version=$7, updated_at=$8
 		WHERE tenant_id=$9 AND id=$10 AND version=$11`
-	tag, err := r.pool.Exec(ctx, q, e.Status, e.AssigneeID, nullableTime(e.DeadlineAt),
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return domain.Exception{}, translateError(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, q, e.Status, e.AssigneeID, nullableTime(e.DeadlineAt),
 		nullableTime(e.ResolvedAt), nullableTime(e.ClosedAt), snapJSON, e.Version, e.UpdatedAt,
 		e.TenantID, e.ID, e.Version-1)
 	if err != nil {
@@ -417,6 +465,28 @@ func (r *ExceptionRepo) Update(ctx context.Context, e domain.Exception) (domain.
 	}
 	if tag.RowsAffected() == 0 {
 		return domain.Exception{}, domain.NewErrf(domain.CodeAborted, "stale exception %s", e.ID).WithField("version")
+	}
+	for _, note := range e.Notes {
+		_, err = tx.Exec(ctx, `INSERT INTO exception_notes
+			(id, exception_id, author_id, body, kind, created_at)
+			VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
+			note.ID, e.ID, note.AuthorID, note.Body, note.Kind, note.CreatedAt)
+		if err != nil {
+			return domain.Exception{}, translateError(err)
+		}
+	}
+	for _, attachment := range e.Attachments {
+		_, err = tx.Exec(ctx, `INSERT INTO exception_attachments
+			(id, exception_id, original_name, content_type, size, sha256, stored_path, uploaded_by, created_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING`,
+			attachment.ID, e.ID, attachment.OriginalName, attachment.ContentType, attachment.Size,
+			attachment.SHA256, attachment.StoredPath, attachment.UploadedBy, attachment.CreatedAt)
+		if err != nil {
+			return domain.Exception{}, translateError(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domain.Exception{}, translateError(err)
 	}
 	return e, nil
 }

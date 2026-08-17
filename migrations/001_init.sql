@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS exception_attachments (
     stored_path TEXT NOT NULL,
     uploaded_by TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (sha256)
+    UNIQUE (exception_id, sha256)
 );
 
 CREATE TABLE IF NOT EXISTS summaries (

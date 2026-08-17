@@ -98,7 +98,7 @@ func RequestResubmit(e Exception, authorID, note string, at time.Time) (Exceptio
 		return e, err
 	}
 	e.Status = ExceptionStatusPending
-	e.AssigneeID = authorID
+	e.AssigneeID = ""
 	e.UpdatedAt = at
 	e.Version++
 	e.Notes = append(e.Notes, ExceptionNote{
@@ -118,6 +118,9 @@ func SubmitForReview(e Exception, authorID, note string, at time.Time) (Exceptio
 	}
 	if e.AssigneeID == "" {
 		return e, NewErr(CodeFailedPrecondition, "exception must be assigned before review")
+	}
+	if strings.TrimSpace(authorID) == "" || authorID != e.AssigneeID {
+		return e, NewErr(CodePermissionDenied, "only the current assignee can submit for review")
 	}
 	if err := e.Status.AssertCanTransition(ExceptionStatusReview); err != nil {
 		return e, err
@@ -275,6 +278,9 @@ func AttachEvidence(e Exception, att Attachment, at time.Time) (Exception, error
 	}
 	if strings.TrimSpace(att.SHA256) == "" {
 		return e, NewErr(CodeInvalidArgument, "attachment sha256 must not be empty").WithField("sha256")
+	}
+	if strings.TrimSpace(att.UploadedBy) == "" {
+		return e, NewErr(CodeInvalidArgument, "attachment uploader must not be empty").WithField("uploaded_by")
 	}
 	if e.Status.IsTerminal() {
 		return e, NewErrf(CodeFailedPrecondition, "cannot attach evidence to a %s exception", e.Status)
