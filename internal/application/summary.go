@@ -55,11 +55,13 @@ func NewSummaryApp(
 
 // RecalcInput is the request body for Recalculate.
 type RecalcInput struct {
-	TenantID      string
-	CycleID       string
-	RuleVersionID string
-	ActorID       string
-	TriggerReason string
+	TenantID           string
+	CycleID            string
+	RuleVersionID      string
+	ActorID            string
+	TriggerReason      string
+	TriggerExceptionID string
+	TriggerEntryID     string
 }
 
 // RecalcResult is the response of Recalculate.
@@ -138,7 +140,7 @@ func (a *SummaryApp) Recalculate(ctx context.Context, in RecalcInput) (RecalcRes
 		for _, ex := range exs {
 			statusCounts[ex.Status]++
 			severityCounts[ex.Severity]++
-			if ex.Status != domain.ExceptionStatusResolved && ex.Status != domain.ExceptionStatusClosed {
+			if ex.Status == domain.ExceptionStatusPending {
 				unresolved = true
 			}
 		}
